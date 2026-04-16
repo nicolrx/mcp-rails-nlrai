@@ -1,0 +1,107 @@
+# mcp-rails-nlrai configuration
+# ----------------------------------------------------------------------
+# This file declares which ActiveRecord models are exposed through the
+# MCP server and which fields must never be returned.
+#
+# Security posture: deny by default.
+#  - A model that is not listed here is invisible to MCP clients.
+#  - A field not in `fields.allow` (default: all) and in `fields.deny`
+#    is never returned, even if an agent asks for it.
+#
+# Tip: run `bundle exec rails runner "puts ActiveRecord::Base.descendants.map(&:name).sort"`
+# after eager-loading to see what models exist.
+
+server_name: <%= application_name %>-mcp
+
+auth:
+  # Required for HTTP transport. Stdio transport inherits process isolation
+  # from the launching shell, so the key is ignored there.
+  api_key: <%%= ENV["MCP_RAILS_NLRAI_API_KEY"] %>
+
+# ------------------------------------------------------------------
+# HTTP transport (optional, opt-in)
+# ------------------------------------------------------------------
+# Mount `McpRailsNlrai::Engine => "/mcp"` in your routes.rb to expose
+# the server over HTTP. Requires `auth.api_key` above. Clients must
+# send `Authorization: Bearer <key>` on every request.
+http:
+  enabled: false
+  # Allow-list of browser Origins. Leave empty to skip the check (CLI
+  # clients like Claude Code CLI do not send Origin). Add entries to
+  # harden against DNS rebinding when exposed publicly.
+  allowed_origins: []
+  # Session idle timeout in seconds for the Streamable HTTP transport.
+  # Set to nil to disable the reaper thread.
+  session_idle_timeout: 1800
+  # Stateless mode disables session tracking. Required if running behind
+  # serverless/stateless proxies, at the cost of server-initiated
+  # notifications.
+  stateless: false
+  # Verbose health endpoint. When false (default), GET /mcp/health returns
+  # only `{ "ok": true }`. When true, the response also includes the gem
+  # version, server_name, and exposed model count. Enable only on private
+  # dashboards — verbose output is a fingerprinting vector for attackers.
+  verbose_health: false
+
+limits:
+  max_records_per_list: 200
+
+audit_log:
+  enabled: true
+  path: log/mcp_rails_nlrai_audit.log
+  include_payloads: true
+
+export:
+  # Paths relative to the app root where export.markdown is allowed to
+  # write. Files outside these roots are rejected. Directory traversal
+  # (..) and symlink escapes are normalized before the check.
+  paths:
+    - tmp/mcp_exports
+    # Uncomment to allow syncing content into the workspace Content/ dir.
+    # - ../../Content/<%= application_name %>/_cache
+
+pending_actions:
+  ttl_seconds: 300  # Write tools (phase 2) use this for their confirmation tokens.
+
+# ------------------------------------------------------------------
+# Models
+# ------------------------------------------------------------------
+# Each entry:
+#   read:  true | false
+#   write: false | [create, update, destroy]   (phase 2)
+#   fields:
+#     allow: all | [col1, col2, ...]
+#     deny:  [col1, col2, ...]
+#   searchable: [col1, col2, ...]  # explicit list for records.search;
+#                                  # defaults to all string/text columns
+# ------------------------------------------------------------------
+
+models:
+  # Example: a simple content model, fully readable.
+  #
+  # Article:
+  #   read: true
+  #   write: false
+  #   fields:
+  #     allow: all
+  #     deny:
+  #       - internal_notes
+  #   searchable:
+  #     - title
+  #     - body
+  #
+  # User-style model: read-only, sensitive fields excluded.
+  #
+  # User:
+  #   read: true
+  #   write: false
+  #   fields:
+  #     deny:
+  #       - encrypted_password
+  #       - reset_password_token
+  #       - confirmation_token
+  #       - unlock_token
+  #       - remember_token
+  #       - session_token
+  #       - current_sign_in_ip
+  #       - last_sign_in_ip

@@ -1,0 +1,61 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# mcp-rails-nlrai-server
+#
+# Boots the host Rails environment, loads the configuration, composes the
+# MCP server with the read tools and starts the stdio transport. This is
+# the entrypoint that Claude Code (or any other MCP client) runs as a
+# subprocess.
+#
+# CRITICAL: this executable talks JSON-RPC on stdout. Never print anything
+# to stdout here — all logging goes to stderr (and the audit log file).
+
+require "optparse"
+require "pathname"
+
+options = { app_root: Dir.pwd, config_path: nil }
+
+OptionParser.new do |opts|
+  opts.banner = "Usage: mcp-rails-nlrai-server [options]"
+  opts.on("--app-root PATH", "Path to the host Rails app root") { |v| options[:app_root] = v }
+  opts.on("--config PATH", "Path to the mcp_rails_nlrai.yml config") { |v| options[:config_path] = v }
+  opts.on("-h", "--help", "Show this help") do
+    warn opts
+    exit
+  end
+end.parse!
+
+app_root = Pathname.new(options[:app_root]).expand_path
+
+# Load the host Rails environment. This MUST NOT print to stdout.
+# We redirect BOTH the $stdout global and the STDOUT file descriptor,
+# because some gems (e.g. forest_liana) write via STDOUT.puts directly,
+# which bypasses $stdout reassignment. reopen() swaps the underlying fd
+# so anything printed during require lands on stderr.
+begin
+  original_stdout_fd = STDOUT.dup
+  original_global_stdout = $stdout
+  STDOUT.reopen($stderr)
+  $stdout = $stderr
+  require app_root.join("config", "environment").to_s
+ensure
+  STDOUT.reopen(original_stdout_fd)
+  original_stdout_fd.close
+  $stdout = original_global_stdout
+end
+
+require "mcp_rails_nlrai"
+
+config = McpRailsNlrai::Configuration.load(
+  path: options[:config_path],
+  app_root: app_root.to_s
+)
+McpRailsNlrai.configuration = config
+
+server = McpRailsNlrai::ServerBuilder.build
+transport = MCP::Server::Transports::StdioTransport.new(server)
+
+warn "[mcp-rails-nlrai] server '#{config.server_name}' starting | models=#{config.allowed_models.size} | audit=#{config.audit_path}"
+
+transport.open
