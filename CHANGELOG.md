@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] — 2026-05-04
+
+### Added
+- `records.create` and `records.update` write tools, gated by the
+  per-model `write:` flag in `mcp_rails_nlrai.yml`. Confirmation is
+  expected to happen client-side; the gem itself does not implement
+  the elicitation / pending-action workflow described in `PHASE_2_PLAN.md`.
+  Every write call still goes through `around_request` and is captured
+  in the audit log with method, tool name, duration, and status.
+- Attribute filtering on writes: only fields visible under the read
+  field set are accepted. Denied columns and the primary key are
+  dropped silently. This reuses `Authorization#safe_read_fields` so
+  there is one source of truth for "which columns are exposed".
+- `records.destroy` is intentionally NOT shipped in this release.
+  Destructive writes still require the typed-phrase elicitation flow
+  documented in `PHASE_2_PLAN.md`.
+
+### Changed
+- `ServerBuilder.build_instructions` now describes the actual capability
+  set: lists writable models when any are configured, and drops the
+  stale "write operations are not yet available" disclaimer.
+
 ## [0.4.0] — 2026-04-16
 
 ### Security

@@ -21,6 +21,11 @@ module McpRailsNlrai
       Tools::Read::AuditRecent
     ].freeze
 
+    WRITE_TOOLS = [
+      Tools::Write::CreateRecord,
+      Tools::Write::UpdateRecord
+    ].freeze
+
     module_function
 
     def build(extra_tools: [])
@@ -29,29 +34,56 @@ module McpRailsNlrai
 
       install_hooks!(config)
 
+      tools = READ_TOOLS.dup
+      tools.concat(WRITE_TOOLS) if any_writable?(config)
+      tools.concat(Array(extra_tools))
+
       MCP::Server.new(
         name: config.server_name,
         title: "MCP Rails NLRAI — #{config.server_name}",
         version: McpRailsNlrai::VERSION,
         instructions: build_instructions(config),
-        tools: READ_TOOLS + Array(extra_tools)
+        tools: tools
       )
+    end
+
+    def any_writable?(config)
+      config.allowed_models.any? do |name|
+        mc = config.model(name)
+        mc && %i[create update destroy].any? { |a| mc.write?(a) }
+      end
     end
 
     def build_instructions(config)
       models = config.allowed_models.sort
-      <<~TEXT.strip
-        This MCP server exposes read-only access to a subset of the host
-        Rails app's ActiveRecord models. #{models.size} model(s) exposed:
+      writable = config.allowed_models.select do |name|
+        mc = config.model(name)
+        mc && %i[create update destroy].any? { |a| mc.write?(a) }
+      end.sort
+
+      base = <<~TEXT.strip
+        This MCP server exposes a subset of the host Rails app's
+        ActiveRecord models. #{models.size} model(s) exposed:
         #{models.join(', ')}
 
         Use schema.list_models and schema.describe_model to discover the
         schema before querying. Use records.search for text-based lookups
-        and records.list / records.get for structured access. Write
-        operations (create, update, destroy) are not yet available in this
-        version; they will be added in a later release with explicit user
-        confirmation.
+        and records.list / records.get for structured access.
       TEXT
+
+      if writable.any?
+        base + "\n\n" + <<~WRITE.strip
+          Write tools (records.create, records.update) are enabled for
+          #{writable.size} model(s): #{writable.join(', ')}. Confirmation
+          is expected to happen client-side before any write call. Every
+          write is recorded in the audit log.
+        WRITE
+      else
+        base + "\n\n" + <<~RO.strip
+          No models are configured for write access. The server is
+          effectively read-only.
+        RO
+      end
     end
 
     def install_hooks!(config)

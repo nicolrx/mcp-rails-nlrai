@@ -24,6 +24,8 @@ require_relative "mcp_rails_nlrai/tools/read/search_records"
 require_relative "mcp_rails_nlrai/tools/read/count_records"
 require_relative "mcp_rails_nlrai/tools/read/export_markdown"
 require_relative "mcp_rails_nlrai/tools/read/audit_recent"
+require_relative "mcp_rails_nlrai/tools/write/create_record"
+require_relative "mcp_rails_nlrai/tools/write/update_record"
 require_relative "mcp_rails_nlrai/server_builder"
 
 if defined?(Rails::Engine)
