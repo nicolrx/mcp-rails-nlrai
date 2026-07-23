@@ -13,9 +13,12 @@ module McpRailsNlrai
       # @param record [ActiveRecord::Base]
       # @param model_config [ModelConfig]
       # @param include_associations [Array<String>, nil]
+      # @param select [Array<String>, nil] projection; already validated
+      #   against the read allow-list by the calling tool
       # @return [Hash]
-      def call(record, model_config, include_associations: nil)
+      def call(record, model_config, include_associations: nil, select: nil)
         attrs = @authorization.filter_read_fields(model_config, record.attributes)
+        attrs = attrs.slice(*Array(select).map(&:to_s)) if select
         out = attrs.transform_values { |v| normalize(v) }
         out["_model"] = model_config.name
         out["_primary_key_value"] = record.send(record.class.primary_key)

@@ -17,6 +17,7 @@ module McpRailsNlrai
       Tools::Read::GetRecord,
       Tools::Read::SearchRecords,
       Tools::Read::CountRecords,
+      Tools::Read::AggregateRecords,
       Tools::Read::ExportMarkdown,
       Tools::Read::AuditRecent
     ].freeze
@@ -69,6 +70,11 @@ module McpRailsNlrai
         Use schema.list_models and schema.describe_model to discover the
         schema before querying. Use records.search for text-based lookups
         and records.list / records.get for structured access.
+
+        For "top N by number of X" questions use records.aggregate
+        (group_by + count) rather than looping over records.count. Pass
+        `select` to records.list / records.get / records.search to return
+        only the columns you need instead of full rows.
       TEXT
 
       if writable.any?

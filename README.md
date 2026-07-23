@@ -235,10 +235,31 @@ Phase 1 (shipping):
 | `records.get` | Single record by primary key |
 | `records.search` | Full-text search over declared `searchable` columns |
 | `records.count` | Count with filters (same operators as `list`) |
+| `records.aggregate` | GROUP BY one column with count/sum/avg/min/max |
 | `export.markdown` | Serialize a record to a markdown file in an allow-listed path |
 | `audit.recent` | Tail the audit log — useful for debugging authz denials |
 
-Filter operators for `records.list` / `records.count`:
+`records.list`, `records.get` and `records.search` accept `select` to
+choose the returned columns. The projection is pushed down to SQL, so
+large text columns are never read:
+
+```json
+{ "model": "Post", "filters": { "video_id": null }, "select": ["id", "title", "slug"] }
+```
+
+`records.aggregate` answers "top N by number of X" in one call instead of
+one `records.count` per candidate:
+
+```json
+{ "model": "PostRead", "group_by": "post_id", "function": "count",
+  "order": "value desc", "limit": 30 }
+```
+
+Returns `groups: [{ "key": 1, "value": 2398 }, …]` plus `total_groups`.
+Grouping on a column with more than 10 000 distinct values is refused —
+narrow it with `filters` first.
+
+Filter operators for `records.list` / `records.count` / `records.aggregate`:
 
 ```json
 {

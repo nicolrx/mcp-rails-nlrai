@@ -69,6 +69,27 @@ module McpRailsNlrai
           McpRailsNlrai.configuration || raise(ConfigurationError, "McpRailsNlrai is not configured")
         end
 
+        # Validate a `select` projection against the read allow-list.
+        # Returns nil when no projection was asked for (full record).
+        def selected_fields(model_config, select)
+          return nil if select.nil?
+
+          requested = Array(select).map(&:to_s)
+          raise InvalidInputError, "select cannot be empty" if requested.empty?
+
+          unknown = requested - authorization.safe_read_fields(model_config)
+          raise InvalidInputError, "Fields not readable: #{unknown.join(', ')}" if unknown.any?
+
+          requested
+        end
+
+        # Columns to pull from the database for a projection: the selected
+        # ones plus the primary key, which the serializer always echoes.
+        def select_columns(model_config, fields)
+          table = model_config.ar_class.arel_table
+          (fields | [model_config.ar_class.primary_key.to_s]).map { |c| table[c] }
+        end
+
         def authorization
           @authorization_for ||= {}
           @authorization_for[configuration.object_id] ||= Authorization.new(configuration)

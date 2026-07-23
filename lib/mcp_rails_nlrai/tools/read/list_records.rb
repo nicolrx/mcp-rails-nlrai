@@ -30,7 +30,13 @@ module McpRailsNlrai
               description: "Column name, optionally suffixed with ' desc' or ' asc'"
             },
             limit: { type: "integer", minimum: 1 },
-            offset: { type: "integer", minimum: 0 }
+            offset: { type: "integer", minimum: 0 },
+            select: {
+              type: "array",
+              items: { type: "string" },
+              description: "Columns to return. Omit for the full record; pass e.g. " \
+                           "[\"id\", \"title\"] to skip large text columns."
+            }
           },
           required: ["model"],
           additionalProperties: false
@@ -52,9 +58,10 @@ module McpRailsNlrai
           title: "List records"
         )
 
-        def self.call(model:, filters: nil, order: nil, limit: nil, offset: 0, server_context:)
+        def self.call(model:, filters: nil, order: nil, limit: nil, offset: 0, select: nil, server_context:)
           safely(server_context: server_context) do
             mc = authorization.authorize_read!(model)
+            fields = selected_fields(mc, select)
             max = configuration.max_limit
             effective_limit = (limit || 25).to_i.clamp(1, max)
             effective_offset = offset.to_i.clamp(0, 10_000_000)
@@ -62,9 +69,10 @@ module McpRailsNlrai
             scope = mc.ar_class.all
             scope = FilterBuilder.apply(scope, mc, filters, authorization) if filters
             scope = apply_order(scope, mc, order) if order
+            scope = scope.select(select_columns(mc, fields)) if fields
             records = scope.limit(effective_limit).offset(effective_offset).to_a
 
-            serialized = records.map { |r| serializer.call(r, mc) }
+            serialized = records.map { |r| serializer.call(r, mc, select: fields) }
             json_response(
               {
                 records: serialized,

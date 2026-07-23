@@ -22,6 +22,12 @@ module McpRailsNlrai
               type: "array",
               items: { type: "string" },
               description: "Association names to include alongside the record"
+            },
+            select: {
+              type: "array",
+              items: { type: "string" },
+              description: "Columns to return. Omit for the full record; pass e.g. " \
+                           "[\"id\", \"title\"] to skip large text columns."
             }
           },
           required: %w[model id],
@@ -39,11 +45,13 @@ module McpRailsNlrai
           title: "Get one record"
         )
 
-        def self.call(model:, id:, include: nil, server_context:)
+        def self.call(model:, id:, include: nil, select: nil, server_context:)
           safely(server_context: server_context) do
             mc = authorization.authorize_read!(model)
-            record = mc.ar_class.find(id)
-            serialized = serializer.call(record, mc, include_associations: include)
+            fields = selected_fields(mc, select)
+            scope = fields ? mc.ar_class.select(select_columns(mc, fields)) : mc.ar_class.all
+            record = scope.find(id)
+            serialized = serializer.call(record, mc, include_associations: include, select: fields)
             json_response({ record: serialized }, summary: "Loaded #{model}##{id}")
           end
         end

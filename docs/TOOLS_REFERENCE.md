@@ -112,7 +112,8 @@ won't be returned — that helps them make better plans.
   },
   "order": "created_at desc",     // optional
   "limit": 50,                    // optional, clamped to max_limit (default 200)
-  "offset": 0                     // optional
+  "offset": 0,                    // optional
+  "select": ["id", "title"]       // optional projection; omit for the full record
 }
 ```
 
@@ -135,6 +136,11 @@ won't be returned — that helps them make better plans.
   hitting Arel, so ISO-8601 strings on a datetime column are compared
   as timestamps (not as text).
 - Order column must be allow-listed. Direction must be `asc` or `desc`.
+- `select` restricts the returned columns and is pushed down to SQL, so
+  large text columns are never read. Each requested column must be
+  allow-listed; the primary key is always echoed as
+  `_primary_key_value`. Also available on `records.get` and
+  `records.search`.
 - Limits above `limits.max_records_per_list` are silently reduced to
   the max and the effective value is returned.
 
@@ -152,7 +158,8 @@ Use `records.count` before a broad `records.list` to avoid surprises.
 {
   "model": "Article",                 // required
   "id": 42,                           // required
-  "include": ["category", "tags"]     // optional
+  "include": ["category", "tags"],    // optional
+  "select": ["id", "title"]           // optional projection
 }
 ```
 
@@ -194,7 +201,8 @@ Use `records.count` before a broad `records.list` to avoid surprises.
 {
   "model": "Article",                 // required
   "query": "subjonctif",              // required, min length 1
-  "fields": ["title", "body"],        // optional, subset of searchable fields
+  "fields": ["title", "body"],        // optional, columns that are SEARCHED
+  "select": ["id", "title"],          // optional, columns that are RETURNED
   "limit": 25                         // optional, clamped to max_limit
 }
 ```
@@ -208,7 +216,7 @@ Use `records.count` before a broad `records.list` to avoid surprises.
 }
 ```
 
-- Uses ILIKE with escaped wildcards. The query `50%` will not match all
+- Uses ILIKE on PostgreSQL (LIKE elsewhere) with escaped wildcards. The query `50%` will not match all
   records — it is escaped and matched as the literal string `50%`.
 - If `fields` is omitted, the default is `searchable:` from the config,
   or all text/string columns not in `fields.deny`.
@@ -243,6 +251,57 @@ Use `records.count` before a broad `records.list` to avoid surprises.
 ```
 
 Run this before `records.list` if you're unsure how broad a query will be.
+
+---
+
+## records.aggregate
+
+**Title:** Aggregate records
+**Annotations:** read-only, idempotent, closed-world
+
+**Input:**
+```jsonc
+{
+  "model": "PostRead",                // required
+  "group_by": "post_id",              // required, must be a readable column
+  "function": "count",                // optional: count (default), sum, avg, min, max
+  "field": "seconds_spent",           // required for sum, avg, min, max
+  "filters": {                        // optional, same rules as records.list
+    "created_at": { "gte": "2026-01-01" }
+  },
+  "order": "value desc",              // optional: value desc (default), value asc, key asc, key desc
+  "limit": 30                         // optional, clamped to limits.max_records_per_list
+}
+```
+
+**Output:**
+```jsonc
+{
+  "model": "PostRead",
+  "group_by": "post_id",
+  "function": "count",
+  "field": null,
+  "groups": [
+    { "key": 1, "value": 2398 },
+    { "key": 433, "value": 2172 }
+  ],
+  "returned": 30,
+  "limit": 30,
+  "total_groups": 387                 // full cardinality, not the page
+}
+```
+
+Use this for every "top N by number of X" question: one call replaces one
+`records.count` per candidate row. Chain it with a `records.list` that
+uses `filters: { "id": { "in": [...] } }` and `select` to fetch the labels
+of the winners without pulling their body columns.
+
+Notes:
+- `group_by` and `field` are validated against the read allow-list, so
+  deny-listed columns can be neither grouped nor aggregated.
+- Groups whose key is `NULL` always sort last, whatever the direction.
+- Grouping that yields more than 10 000 distinct values is refused;
+  narrow the set with `filters` first.
 
 ---
 

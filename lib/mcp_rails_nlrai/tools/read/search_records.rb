@@ -19,7 +19,12 @@ module McpRailsNlrai
             fields: {
               type: "array",
               items: { type: "string" },
-              description: "Optional subset of searchable columns"
+              description: "Optional subset of searchable columns (which columns are scanned)"
+            },
+            select: {
+              type: "array",
+              items: { type: "string" },
+              description: "Columns to return (which columns come back). Omit for the full record."
             },
             limit: { type: "integer", minimum: 1 }
           },
@@ -42,9 +47,10 @@ module McpRailsNlrai
           title: "Search records"
         )
 
-        def self.call(model:, query:, fields: nil, limit: nil, server_context:)
+        def self.call(model:, query:, fields: nil, select: nil, limit: nil, server_context:)
           safely(server_context: server_context) do
             mc = authorization.authorize_read!(model)
+            projection = selected_fields(mc, select)
             effective_limit = (limit || 25).to_i.clamp(1, configuration.max_limit)
 
             searchable = introspection.searchable_columns(mc.ar_class, mc)
@@ -57,11 +63,16 @@ module McpRailsNlrai
             raise InvalidInputError, "No searchable fields for #{model}" if searchable.empty?
 
             pattern = "%#{escape_like(query)}%"
-            conditions = searchable.map { |f| "#{mc.ar_class.quoted_table_name}.#{mc.ar_class.connection.quote_column_name(f)} ILIKE ?" }
+            operator = like_operator(mc.ar_class)
+            conditions = searchable.map do |f|
+              "#{mc.ar_class.quoted_table_name}.#{mc.ar_class.connection.quote_column_name(f)} #{operator} ?"
+            end
             values = [conditions.join(" OR ")] + Array.new(searchable.size, pattern)
-            records = mc.ar_class.where(values).limit(effective_limit).to_a
+            scope = mc.ar_class.where(values)
+            scope = scope.select(select_columns(mc, projection)) if projection
+            records = scope.limit(effective_limit).to_a
 
-            serialized = records.map { |r| serializer.call(r, mc) }
+            serialized = records.map { |r| serializer.call(r, mc, select: projection) }
             json_response(
               {
                 records: serialized,
@@ -71,6 +82,12 @@ module McpRailsNlrai
               summary: "#{serialized.size} match(es) for \"#{query}\" in #{model}"
             )
           end
+        end
+
+        # ILIKE is Postgres-only; everywhere else LIKE is already
+        # case-insensitive for ASCII.
+        def self.like_operator(ar_class)
+          ar_class.connection.adapter_name.to_s.match?(/postgres/i) ? "ILIKE" : "LIKE"
         end
 
         def self.escape_like(query)

@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] — 2026-07-23
+
+### Added
+- `records.aggregate`: GROUP BY in one call. Takes `group_by`, a
+  `function` (count, sum, avg, min, max), optional `field`, the same
+  `filters` DSL as `records.list`, an `order` on `value` or `key`, and a
+  `limit` clamped to `max_records_per_list`. Answers "top N rows by
+  number of child records" without one `records.count` per candidate.
+  Group and aggregate columns go through `Authorization#safe_read_fields`,
+  and grouping that yields more than 10 000 groups is refused rather than
+  pulled into Ruby.
+- `select` parameter on `records.list`, `records.get` and
+  `records.search`: projection of the returned columns. The projection is
+  pushed down to SQL (plus the primary key) so large text columns are
+  never read, and it is validated against the read allow-list, so a
+  deny-listed column cannot be surfaced through it. Distinct from
+  `records.search`'s existing `fields`, which selects the columns that
+  are *searched*.
+
+### Changed
+- `records.search` uses `ILIKE` on PostgreSQL only and falls back to
+  `LIKE` on other adapters, which also makes the tool testable on SQLite.
+
+### Testing
+- First test suite for the gem: in-memory SQLite harness covering
+  aggregation, ordering, limits, projection and the authorization
+  boundaries of both new features.
+
 ## [0.5.0] — 2026-05-04
 
 ### Added
