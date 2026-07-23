@@ -166,6 +166,11 @@ Enable HTTP in `config/mcp_rails_nlrai.yml`:
 ```yaml
 http:
   enabled: true
+  # Host names this server answers on. Declare your public domain: mcp >= 0.25
+  # validates the Host header and accepts loopback only unless it is listed.
+  # Leaving this empty disables that transport check (bearer auth and
+  # OriginValidationMiddleware still apply).
+  allowed_hosts: ["my-app.example.com"]
   # Leave empty for CLI clients. Add origins to harden browser-based use.
   allowed_origins: []
   # If you run behind a proxy that buffers SSE (Cloudflare, some CDNs),
@@ -203,6 +208,10 @@ Before exposing the mount on the public internet:
   the gem does not rate-limit by itself. Front it with
   [Rack::Attack](https://github.com/rack/rack-attack), Cloudflare, or
   your WAF so `/mcp/*` gets throttled by IP.
+- **Declare `http.allowed_hosts`.** With the public domain listed, the
+  transport's DNS-rebinding check stays on and only that Host is served.
+  An empty list turns the check off — the deployment keeps working, but
+  one protection layer less.
 - **Configure `http.allowed_origins`** if any MCP client reaches the
   server from a browser context. Leaving the list empty is fine for CLI
   clients (they don't send `Origin`) but opens DNS-rebinding risk for

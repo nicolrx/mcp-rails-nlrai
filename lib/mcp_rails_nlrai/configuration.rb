@@ -38,7 +38,7 @@ module McpRailsNlrai
 
     attr_reader :app_root, :raw, :models, :export_paths, :audit_path,
                 :api_key, :pending_ttl, :max_limit, :server_name,
-                :http_allowed_origins, :session_idle_timeout
+                :http_allowed_origins, :http_allowed_hosts, :session_idle_timeout
 
     # @param path [String, Pathname, nil] Path to the YAML config. If nil,
     #   looks for config/mcp_rails_nlrai.yml under app_root.
@@ -134,6 +134,10 @@ module McpRailsNlrai
       http = @raw[:http] || {}
       @http_enabled = http.fetch(:enabled, false) == true
       @http_allowed_origins = Array(http[:allowed_origins]).map(&:to_s).freeze
+      # Host names this server answers on (public domain, proxy alias…).
+      # Consumed by the MCP transport's DNS-rebinding check, which otherwise
+      # only accepts loopback.
+      @http_allowed_hosts = Array(http[:allowed_hosts]).map { |h| h.to_s.strip.downcase }.reject(&:empty?).freeze
       timeout = http.key?(:session_idle_timeout) ? http[:session_idle_timeout] : DEFAULT_SESSION_IDLE_TIMEOUT
       @session_idle_timeout = timeout.nil? ? nil : timeout.to_i
       @http_stateless = http.fetch(:stateless, false) == true

@@ -26,6 +26,11 @@ auth:
 # send `Authorization: Bearer <key>` on every request.
 http:
   enabled: false
+  # Host names this server answers on (public domain, proxy alias…).
+  # mcp >= 0.25 validates the Host header and accepts loopback only unless
+  # the domain is listed here. Leave empty to turn that transport check off
+  # (bearer auth and the Origin middleware still apply).
+  allowed_hosts: []
   # Allow-list of browser Origins. Leave empty to skip the check (CLI
   # clients like Claude Code CLI do not send Origin). Add entries to
   # harden against DNS rebinding when exposed publicly.

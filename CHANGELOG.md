@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] — 2026-07-23
+
+### Fixed
+- Compatibilité avec `mcp` >= 0.25, qui active par défaut la protection
+  anti-DNS-rebinding : le transport n'accepte plus que des `Host` loopback
+  tant qu'on ne lui passe pas `allowed_hosts:`. Une app déployée derrière
+  son vrai domaine répondait donc `403 Forbidden: Invalid Host header` sur
+  toutes les requêtes, lectures comprises, dès la mise à jour de la
+  dépendance.
+- Nouvelle clé de config `http.allowed_hosts` (liste de noms d'hôtes,
+  normalisés en minuscules). Quand elle est renseignée, elle est transmise
+  au transport avec `http.allowed_origins` : la protection reste active et
+  le domaine public est autorisé. Quand elle est vide, le gem désactive la
+  vérification du transport plutôt que de rejeter tout le trafic : l'endpoint
+  reste protégé par le bearer token et par `OriginValidationMiddleware`.
+- Les mots-clés passés au transport sont désormais filtrés selon la
+  signature réellement exposée par la version de `mcp` installée
+  (le gemspec accepte `>= 0.13`, dont les transports lèvent `ArgumentError`
+  sur un mot-clé inconnu).
+
 ## [0.6.0] — 2026-07-23
 
 ### Added

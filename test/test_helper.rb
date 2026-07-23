@@ -3,6 +3,9 @@
 require "minitest/autorun"
 require "active_record"
 require "mcp_rails_nlrai"
+# The HTTP layer is only auto-required inside a Rails engine; tests boot
+# without one.
+require "mcp_rails_nlrai/http/transport_factory"
 
 # In-memory schema shared by every test. Mirrors the shape that actually
 # hurts in production: a content table with a big text column, and a join
